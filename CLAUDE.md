@@ -20,14 +20,15 @@
   - `MenuBarView.swift`：SwiftUI 菜单栏设置面板
   - `Logger.swift`：`os.Logger` 统一日志（subsystem `com.maverickli.hao-drag`）
 - `Tests/HaoDragCoreTests/`：Swift Testing 单元测试
-- `scripts/`：`build-app.sh`（支持 `--universal`）、`run.sh`、`install-mac.sh`（安装到 `~/Applications/Dev/HaoDrag.app`）、`release.sh`（Universal DMG 签名、公证、装订与 GitHub Release 发布）
+- `scripts/`：`build-app.sh`（支持 `--arch arm64|x86_64` 与 `--out`）、`run.sh`、`install-mac.sh`（安装到 `~/Applications/Dev/HaoDrag.app`）、`release.sh`（分别构建 arm64 与 x86_64 两个签名公证 DMG 并发布 GitHub Release）
 
 ## 常用命令
 
 ```bash
 swift test
 ./scripts/build-app.sh release
-./scripts/build-app.sh release --universal
+./scripts/build-app.sh release --arch arm64
+./scripts/build-app.sh release --arch x86_64
 ./scripts/run.sh
 ./scripts/install-mac.sh
 ./scripts/release.sh 1.0.0 --publish

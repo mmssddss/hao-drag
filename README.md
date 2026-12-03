@@ -1,6 +1,6 @@
 # HaoDrag
 
-一款极简、原生的 macOS 菜单栏窗口拖拽与缩放工具（Swift 6 + SwiftUI + AppKit，零第三方依赖，Apple Silicon + Intel 通用二进制，macOS 14+）。
+一款极简、原生的 macOS 菜单栏窗口拖拽与缩放工具（Swift 6 + SwiftUI + AppKit，零第三方依赖，分别提供 Apple Silicon 与 Intel 原生包，macOS 14+）。
 
 按住修饰键并直接移动鼠标（无需点击鼠标左键），即可在窗口任意位置移动窗口，或以右下角模式流畅调整窗口大小——并且支持在不激活后台窗口的情况下直接操作。
 
@@ -26,7 +26,11 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/mmssddss/hao-drag/releases) 下载最新的 `HaoDrag-*.dmg`（已通过 Apple Developer ID 签名与公证，支持 Apple Silicon 与 Intel Mac），将 `HaoDrag.app` 拖入「应用程序」文件夹启动即可。
+前往 [Releases](https://github.com/mmssddss/hao-drag/releases) 按芯片下载对应版本（均已通过 Apple Developer ID 签名与公证）：
+- **Apple Silicon（M1 / M2 / M3 / M4+）**：`HaoDrag-*-arm64.dmg`
+- **Intel Mac**：`HaoDrag-*-x86_64.dmg`
+
+将 `HaoDrag.app` 拖入「应用程序」文件夹启动即可。
 
 ## 本地构建与发布
 
@@ -40,7 +44,7 @@ swift test
 # 编译 release 版本并安装到 ~/Applications/Dev/HaoDrag.app
 ./scripts/install-mac.sh
 
-# 构建 Universal (arm64 + x86_64) DMG、签名并 Apple 公证（加上 --publish 自动发布 GitHub Release）
+# 分别构建 arm64 与 x86_64 两个独立 DMG、签名并 Apple 公证（加上 --publish 自动发布 GitHub Release）
 ./scripts/release.sh 1.0.0 --publish
 ```
 

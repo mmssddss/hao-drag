@@ -1,24 +1,39 @@
 #!/bin/zsh
-# 构建 SwiftPM 可执行文件并打包签名到 build/HaoDrag.app
+# 构建 SwiftPM 可执行文件并打包签名到 .app
 # 用法:
-#   scripts/build-app.sh [debug|release]              # 默认构建本机架构（release）
-#   scripts/build-app.sh release --universal          # 构建 arm64 + x86_64 通用二进制
-#   UNIVERSAL=1 scripts/build-app.sh release          # 同上
+#   scripts/build-app.sh [debug|release]                          # 默认本机架构，输出到 build/HaoDrag.app
+#   scripts/build-app.sh release --arch arm64                     # 指定架构，输出到 build/HaoDrag.app
+#   scripts/build-app.sh release --arch x86_64 --out build/x86/HaoDrag.app
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-UNIVERSAL="${UNIVERSAL:-0}"
-if [[ "${2:-}" == "--universal" ]]; then
-    UNIVERSAL=1
-fi
+shift || true
 
+TARGET_ARCH=""
 APP="build/HaoDrag.app"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --arch)
+            TARGET_ARCH="${2:?--arch requires a value (arm64|x86_64)}"
+            shift 2
+            ;;
+        --out)
+            APP="${2:?--out requires a path}"
+            shift 2
+            ;;
+        *)
+            echo "unknown argument: $1" >&2
+            exit 1
+            ;;
+    esac
+done
+
 BUNDLE_ID="com.maverickli.hao-drag"
 
-if [[ "$UNIVERSAL" == "1" ]]; then
-    swift build -c "$CONFIG" --arch arm64 --arch x86_64
-    BIN="$(swift build -c "$CONFIG" --arch arm64 --arch x86_64 --show-bin-path)/HaoDrag"
+if [[ -n "$TARGET_ARCH" ]]; then
+    swift build -c "$CONFIG" --arch "$TARGET_ARCH"
+    BIN="$(swift build -c "$CONFIG" --arch "$TARGET_ARCH" --show-bin-path)/HaoDrag"
 else
     swift build -c "$CONFIG"
     BIN="$(swift build -c "$CONFIG" --show-bin-path)/HaoDrag"
@@ -33,13 +48,11 @@ if [[ "$CONFIG" == "release" ]]; then
     strip -S -x "$APP/Contents/MacOS/HaoDrag"
 fi
 
-if [[ "$UNIVERSAL" == "1" ]]; then
-    ARCHS="$(lipo -archs "$APP/Contents/MacOS/HaoDrag")"
-    echo "universal binary archs: $ARCHS"
-    [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || {
-        echo "expected arm64 + x86_64 universal binary, got: $ARCHS" >&2
-        exit 1
-    }
+ARCHS="$(lipo -archs "$APP/Contents/MacOS/HaoDrag")"
+echo "built binary arch: $ARCHS ($APP)"
+if [[ -n "$TARGET_ARCH" && "$ARCHS" != "$TARGET_ARCH" ]]; then
+    echo "expected single arch $TARGET_ARCH, got: $ARCHS" >&2
+    exit 1
 fi
 
 cp Resources/Info.plist "$APP/Contents/Info.plist"
