@@ -30,7 +30,7 @@ public struct DragSessionEngine: Sendable {
     public var minimumWindowSize: CGSize
 
     public init(
-        activationThreshold: CGFloat = 4.0,
+        activationThreshold: CGFloat = 0.0,
         minimumWindowSize: CGSize = CGSize(width: 120, height: 80)
     ) {
         self.activationThreshold = max(0, activationThreshold)

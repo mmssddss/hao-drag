@@ -13,7 +13,7 @@ final class DragController {
     }
 
     var bringWindowToFront: Bool = false
-    var deadZonePoints: CGFloat = 4.0 {
+    var deadZonePoints: CGFloat = 0.0 {
         didSet {
             engine.activationThreshold = deadZonePoints
         }
@@ -29,7 +29,7 @@ final class DragController {
 
     var onActiveModeChange: ((DragMode) -> Void)?
 
-    private var engine = DragSessionEngine(activationThreshold: 4.0)
+    private var engine = DragSessionEngine(activationThreshold: 0.0)
     private let manipulator = WindowManipulator()
     private var currentTarget: TargetWindow?
     private var reportedMode: DragMode = .idle
@@ -48,13 +48,13 @@ final class DragController {
         guard globalFlagsMonitor == nil else { return }
 
         globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            Task { @MainActor [weak self] in
-                self?.handleFlagsChanged(event.modifierFlags)
+            Self.runOnMainActor {
+                self?.handleFlagsChanged(event)
             }
         }
 
         localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            self?.handleFlagsChanged(event.modifierFlags)
+            self?.handleFlagsChanged(event)
             return event
         }
 
@@ -63,7 +63,7 @@ final class DragController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            Self.runOnMainActor {
                 self?.resetSession()
             }
         }
@@ -98,15 +98,15 @@ final class DragController {
 
     // MARK: - 事件处理
 
-    private func handleFlagsChanged(_ flags: NSEvent.ModifierFlags) {
+    private func handleFlagsChanged(_ event: NSEvent) {
         guard isEnabled, AXIsProcessTrusted() else {
             resetSession()
             return
         }
 
-        let combo = Self.modifierCombo(from: flags)
+        let combo = Self.modifierCombo(from: event.modifierFlags)
         let newMode = hotkeyConfig.mode(for: combo)
-        let mousePoint = WindowLocator.currentMouseScreenPoint()
+        let mousePoint = WindowLocator.currentMouseScreenPoint(from: event)
 
         let action = engine.handleModeChange(newMode, mousePoint: mousePoint)
         execute(action)
@@ -121,7 +121,7 @@ final class DragController {
 
         switch event.type {
         case .mouseMoved:
-            let point = WindowLocator.currentMouseScreenPoint()
+            let point = WindowLocator.currentMouseScreenPoint(from: event)
             let action = engine.handleMouseMove(to: point)
             execute(action)
             syncActiveMonitors()
@@ -150,6 +150,7 @@ final class DragController {
             }
 
             currentTarget = target
+            manipulator.beginSession(for: target)
             engine.confirmActivation(mode: mode, initialFrame: target.initialFrame, anchorPoint: point)
             reportMode(mode)
 
@@ -173,7 +174,7 @@ final class DragController {
     }
 
     private func endCurrentSession() {
-        manipulator.cancelPending()
+        manipulator.endSession()
         currentTarget = nil
         reportMode(.idle)
     }
@@ -206,7 +207,7 @@ final class DragController {
         ]
 
         globalActiveMonitor = NSEvent.addGlobalMonitorForEvents(matching: activeMask) { [weak self] event in
-            Task { @MainActor [weak self] in
+            Self.runOnMainActor {
                 self?.handleActiveEvent(event)
             }
         }
@@ -225,6 +226,21 @@ final class DragController {
         if let monitor = localActiveMonitor {
             NSEvent.removeMonitor(monitor)
             localActiveMonitor = nil
+        }
+    }
+
+    /// NSEvent 全局回调本身就在主线程，直接 assumeIsolated 同步执行，彻底消除 Task 排队延迟。
+    nonisolated private static func runOnMainActor(_ work: @MainActor @escaping () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                work()
+            }
+        } else {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    work()
+                }
+            }
         }
     }
 

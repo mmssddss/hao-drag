@@ -10,7 +10,7 @@ final class AppModel {
         static let moveComboRaw = "HaoDrag.moveComboRaw"
         static let resizeComboRaw = "HaoDrag.resizeComboRaw"
         static let bringWindowToFront = "HaoDrag.bringWindowToFront"
-        static let deadZonePoints = "HaoDrag.deadZonePoints"
+        static let deadZonePoints = "HaoDrag.deadZonePointsV2"
     }
 
     var isAccessibilityTrusted: Bool
@@ -104,7 +104,7 @@ final class AppModel {
         self.moveCombo = initialMove
         self.resizeCombo = initialResize
         self.bringWindowToFront = defaults.bool(forKey: DefaultsKey.bringWindowToFront)
-        self.deadZonePoints = defaults.object(forKey: DefaultsKey.deadZonePoints) as? Double ?? 4.0
+        self.deadZonePoints = defaults.object(forKey: DefaultsKey.deadZonePoints) as? Double ?? 0.0
 
         dragController.isEnabled = isEnabled
         dragController.bringWindowToFront = bringWindowToFront
@@ -163,7 +163,7 @@ final class AppModel {
         moveCombo = .commandShift
         resizeCombo = .optionShift
         bringWindowToFront = false
-        deadZonePoints = 4.0
+        deadZonePoints = 0.0
         isEnabled = true
     }
 

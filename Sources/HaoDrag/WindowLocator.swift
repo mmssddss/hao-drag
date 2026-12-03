@@ -11,108 +11,48 @@ struct TargetWindow {
     let title: String?
 }
 
-/// 负责获取屏幕坐标与定位鼠标正下方最顶层的可操作窗口。
+/// 负责获取屏幕坐标与极速定位鼠标正下方最顶层的可操作窗口。
 enum WindowLocator {
     private static let axTimeoutSeconds: Float = 0.08
     private static let maxParentDepth = 12
 
-    /// 获取 CoreGraphics 全局屏幕坐标（原点在主屏左上角，Y 轴向下，天然兼容多屏与负坐标）。
-    static func currentMouseScreenPoint() -> CGPoint {
+    /// 优先直接从当前 NSEvent 对应的 CGEvent 读取屏幕坐标，零额外对象分配；无事件时实时查询 CGEvent。
+    static func currentMouseScreenPoint(from event: NSEvent? = nil) -> CGPoint {
+        if let location = event?.cgEvent?.location {
+            return location
+        }
         if let cgEvent = CGEvent(source: nil) {
             return cgEvent.location
         }
-        // 极端情况下的兜底转换
         let nsPoint = NSEvent.mouseLocation
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return CGPoint(x: nsPoint.x, y: primaryHeight - nsPoint.y)
     }
 
     /// 定位鼠标正下方最顶层、且满足对应模式可写要求的窗口。
+    /// 主路径改用极速的 CGWindowList + AXWindows 容差匹配（约 1~2ms，避免遍历浏览器/Electron 大 DOM 树）；
+    /// 仅在未命中时兜底使用 AXUIElementCopyElementAtPosition。
     static func locateWindow(at point: CGPoint, for mode: DragMode) -> TargetWindow? {
         guard mode != .idle else { return nil }
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
-        // 1. 主路径：直接向系统级 AXUIElement 询问鼠标坐标下的元素，一步到位拿到窗口
+        // 1. 极速主路径：CGWindowListCopyWindowInfo + AXWindows 容差匹配
+        if let window = locateViaCGWindowList(at: point, excludingPID: ownPID, mode: mode) {
+            return window
+        }
+
+        // 2. 兜底路径：AXUIElementCopyElementAtPosition（兼容非标准层级/特殊面板窗口）
         if let window = locateViaAXHitTest(at: point, excludingPID: ownPID, mode: mode) {
-            return window
-        }
-
-        // 2. 兜底路径：通过 CGWindowListCopyWindowInfo + 容差几何匹配，兼容无障碍树不完整的 App
-        if let window = locateViaCGWindowListFallback(at: point, excludingPID: ownPID, mode: mode) {
-            Log.window.debug("Located window via CGWindowList fallback")
+            Log.window.debug("Located window via AXHitTest fallback")
             return window
         }
 
         return nil
     }
 
-    // MARK: - 主路径：AXUIElementCopyElementAtPosition
+    // MARK: - 主路径：CGWindowListCopyWindowInfo + 容差匹配
 
-    private static func locateViaAXHitTest(
-        at point: CGPoint,
-        excludingPID ownPID: pid_t,
-        mode: DragMode
-    ) -> TargetWindow? {
-        let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, axTimeoutSeconds)
-
-        var rawElement: AXUIElement?
-        let status = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &rawElement)
-        guard status == .success, let element = rawElement else {
-            return nil
-        }
-
-        var pid: pid_t = 0
-        AXUIElementGetPid(element, &pid)
-        guard pid != 0, pid != ownPID else {
-            return nil
-        }
-
-        guard let windowElement = resolveWindowElement(from: element) else {
-            return nil
-        }
-
-        return validateAndBuildTarget(windowElement: windowElement, pid: pid, mode: mode)
-    }
-
-    private static func resolveWindowElement(from element: AXUIElement) -> AXUIElement? {
-        AXUIElementSetMessagingTimeout(element, axTimeoutSeconds)
-
-        if axStringAttribute(element, kAXRoleAttribute) == kAXWindowRole {
-            return element
-        }
-
-        // 大多数标准控件直接暴露 kAXWindowAttribute
-        var windowValue: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &windowValue) == .success,
-           let windowValue,
-           CFGetTypeID(windowValue) == AXUIElementGetTypeID() {
-            return unsafeDowncast(windowValue, to: AXUIElement.self)
-        }
-
-        // 沿 kAXParentAttribute 向上追溯
-        var current = element
-        for _ in 0..<maxParentDepth {
-            var parentValue: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parentValue) == .success,
-                  let parentValue,
-                  CFGetTypeID(parentValue) == AXUIElementGetTypeID() else {
-                break
-            }
-            let parent = unsafeDowncast(parentValue, to: AXUIElement.self)
-            AXUIElementSetMessagingTimeout(parent, axTimeoutSeconds)
-            if axStringAttribute(parent, kAXRoleAttribute) == kAXWindowRole {
-                return parent
-            }
-            current = parent
-        }
-
-        return nil
-    }
-
-    // MARK: - 兜底路径：CGWindowListCopyWindowInfo + 容差匹配
-
-    private static func locateViaCGWindowListFallback(
+    private static func locateViaCGWindowList(
         at point: CGPoint,
         excludingPID ownPID: pid_t,
         mode: DragMode
@@ -175,6 +115,68 @@ enum WindowLocator {
         return nil
     }
 
+    // MARK: - 兜底路径：AXUIElementCopyElementAtPosition
+
+    private static func locateViaAXHitTest(
+        at point: CGPoint,
+        excludingPID ownPID: pid_t,
+        mode: DragMode
+    ) -> TargetWindow? {
+        let systemWide = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(systemWide, axTimeoutSeconds)
+
+        var rawElement: AXUIElement?
+        let status = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &rawElement)
+        guard status == .success, let element = rawElement else {
+            return nil
+        }
+
+        var pid: pid_t = 0
+        AXUIElementGetPid(element, &pid)
+        guard pid != 0, pid != ownPID else {
+            return nil
+        }
+
+        guard let windowElement = resolveWindowElement(from: element) else {
+            return nil
+        }
+
+        return validateAndBuildTarget(windowElement: windowElement, pid: pid, mode: mode)
+    }
+
+    private static func resolveWindowElement(from element: AXUIElement) -> AXUIElement? {
+        AXUIElementSetMessagingTimeout(element, axTimeoutSeconds)
+
+        if axStringAttribute(element, kAXRoleAttribute) == kAXWindowRole {
+            return element
+        }
+
+        var windowValue: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &windowValue) == .success,
+           let windowValue,
+           CFGetTypeID(windowValue) == AXUIElementGetTypeID() {
+            return unsafeDowncast(windowValue, to: AXUIElement.self)
+        }
+
+        var current = element
+        for _ in 0..<maxParentDepth {
+            var parentValue: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parentValue) == .success,
+                  let parentValue,
+                  CFGetTypeID(parentValue) == AXUIElementGetTypeID() else {
+                break
+            }
+            let parent = unsafeDowncast(parentValue, to: AXUIElement.self)
+            AXUIElementSetMessagingTimeout(parent, axTimeoutSeconds)
+            if axStringAttribute(parent, kAXRoleAttribute) == kAXWindowRole {
+                return parent
+            }
+            current = parent
+        }
+
+        return nil
+    }
+
     // MARK: - 校验窗口是否可操作
 
     private static func validateAndBuildTarget(
@@ -184,13 +186,11 @@ enum WindowLocator {
     ) -> TargetWindow? {
         AXUIElementSetMessagingTimeout(windowElement, axTimeoutSeconds)
 
-        // 排除全屏窗口
         if axBoolAttribute(windowElement, "AXFullScreen") == true {
             Log.window.debug("Ignoring fullscreen window (pid=\(pid))")
             return nil
         }
 
-        // 检查目标属性是否可写
         let requiredAttribute: String = (mode == .move) ? kAXPositionAttribute : kAXSizeAttribute
         var settable: DarwinBoolean = false
         let settableStatus = AXUIElementIsAttributeSettable(windowElement, requiredAttribute as CFString, &settable)
