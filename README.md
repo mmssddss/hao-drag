@@ -33,7 +33,7 @@ swift test
 # 编译打包签名并直接运行 build/HaoDrag.app
 ./scripts/run.sh
 
-# 编译 release 版本并安装到 /Applications/HaoDrag.app
+# 编译 release 版本并安装到 ~/Applications/Dev/HaoDrag.app
 ./scripts/install-mac.sh
 ```
 

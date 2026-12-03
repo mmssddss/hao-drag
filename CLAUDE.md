@@ -20,7 +20,7 @@
   - `MenuBarView.swift`：SwiftUI 菜单栏设置面板
   - `Logger.swift`：`os.Logger` 统一日志（subsystem `com.maverickli.hao-drag`）
 - `Tests/HaoDragCoreTests/`：Swift Testing 单元测试
-- `scripts/`：`build-app.sh`、`run.sh`、`install-mac.sh`
+- `scripts/`：`build-app.sh`、`run.sh`、`install-mac.sh`（安装到 `~/Applications/Dev/HaoDrag.app`）
 
 ## 常用命令
 
