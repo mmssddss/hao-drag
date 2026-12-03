@@ -1,6 +1,6 @@
 # HaoDrag
 
-一款极简、原生的 macOS 菜单栏窗口拖拽与缩放工具（Swift 6 + SwiftUI + AppKit，零第三方依赖，Apple Silicon 原生）。
+一款极简、原生的 macOS 菜单栏窗口拖拽与缩放工具（Swift 6 + SwiftUI + AppKit，零第三方依赖，Apple Silicon + Intel 通用二进制，macOS 14+）。
 
 按住修饰键并直接移动鼠标（无需点击鼠标左键），即可在窗口任意位置移动窗口，或以右下角模式流畅调整窗口大小——并且支持在不激活后台窗口的情况下直接操作。
 
@@ -24,7 +24,11 @@
    - 空闲时卸载 `mouseMoved` 与键盘监听，零待机开销。
 6. **现代 macOS 集成**：SwiftUI `MenuBarExtra` 菜单栏面板、`SMAppService.mainApp` 开机自启、`os.Logger` 系统统一日志、辅助功能权限授予后自动生效无需重启。
 
-## 构建与运行
+## 下载安装
+
+前往 [Releases](https://github.com/mmssddss/hao-drag/releases) 下载最新的 `HaoDrag-*.dmg`（已通过 Apple Developer ID 签名与公证，支持 Apple Silicon 与 Intel Mac），将 `HaoDrag.app` 拖入「应用程序」文件夹启动即可。
+
+## 本地构建与发布
 
 ```bash
 # 运行核心单元测试
@@ -35,6 +39,9 @@ swift test
 
 # 编译 release 版本并安装到 ~/Applications/Dev/HaoDrag.app
 ./scripts/install-mac.sh
+
+# 构建 Universal (arm64 + x86_64) DMG、签名并 Apple 公证（加上 --publish 自动发布 GitHub Release）
+./scripts/release.sh 1.0.0 --publish
 ```
 
 > 首次运行时，请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 `HaoDrag`。脚本会自动使用本机开发/发布证书签名，后续重新编译无需重复授权。
