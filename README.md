@@ -13,13 +13,13 @@
 
 ## 相比传统小工具的优化
 
-1. **精准窗口定位**：优先使用 `AXUIElementCopyElementAtPosition` 一步定位鼠标下方的 `AXWindow`，辅以 `CGWindowListCopyWindowInfo` + 几何容差/标题匹配兜底；自动跳过全屏窗口与不可写属性。
-2. **原生多屏坐标**：直接使用 `CGEvent` 全局屏幕坐标，天然适配多显示器任意排列与负坐标，无需 AppKit ↔ CoreGraphics 坐标系手动翻转。
+1. **极速窗口定位**：优先通过 `CGWindowListCopyWindowInfo` + `AXWindows` 几何容差/标题匹配锁定顶层窗口（约 1–2ms，避免遍历浏览器/Electron 大 DOM 树），未命中时再兜底使用 `AXUIElementCopyElementAtPosition`；自动跳过全屏窗口与不可写属性。
+2. **原生多屏坐标**：直接读取事件自带的 `CGEvent` 全局屏幕坐标，天然适配多显示器任意排列与负坐标，无需 AppKit ↔ CoreGraphics 坐标系手动翻转。
 3. **无漂移锚点计算**：移动与右下角缩放均在激活瞬间记录初始 `frame` 与鼠标锚点，后续只按总位移下发目标值，消除累计误差并减少一半 Accessibility IPC 读取。
-4. **高回报率鼠标节流**：内置 ~120Hz 合帧节流与尾帧补偿，避免高频鼠标移动压垮 Electron/浏览器等应用的 IPC 队列；松手瞬间立刻取消挂起帧。
+4. **零延迟单飞合并（Single-Flight）**：在 `.userInteractive` 专用线程下发 AX 调用，空闲时 0ms 立即执行；繁忙时只保留最新一帧覆盖不排队，松手瞬间立刻取消；拖拽期间禁用 App Nap 并临时关闭目标应用的 `AXEnhancedUserInterface` 隐式动画。
 5. **防误触机制**：
-   - 默认 4pt 启动死区（可在菜单中调节），避免按 `⌘⇧P`、`⌘⇧4` 时手抖带偏窗口。
-   - 按下任意普通键或鼠标点击时立即取消本次触发。
+   - 默认 `0 pt` 起步（一动即跟手），也支持在菜单中调大防误触死区（`0–16 pt`）。
+   - 按下任意普通键（如 `⌘⇧P`、`⌘⇧4`）或鼠标点击时立即取消本次触发。
    - 仅精确匹配目标修饰键集合，屏蔽 CapsLock/Fn 干扰位。
    - 空闲时卸载 `mouseMoved` 与键盘监听，零待机开销。
 6. **现代 macOS 集成**：SwiftUI `MenuBarExtra` 菜单栏面板、`SMAppService.mainApp` 开机自启、`os.Logger` 系统统一日志、辅助功能权限授予后自动生效无需重启。

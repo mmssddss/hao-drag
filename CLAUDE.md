@@ -13,8 +13,8 @@
   - `HaoDragApp.swift`：`@main` 入口，`MenuBarExtra(.window)` + `.accessory` 策略
   - `AppModel.swift`：`@MainActor @Observable` 全局状态与 `UserDefaults` 持久化
   - `DragController.swift`：常驻 `flagsChanged` 监听 + 按需挂卸 `mouseMoved`/`keyDown`/点击监听
-  - `WindowLocator.swift`：`CGEvent` 坐标、`AXUIElementCopyElementAtPosition` 主定位 + `CGWindowList` 容差兜底、80ms AX 超时、全屏/可写性过滤
-  - `WindowManipulator.swift`：AX 属性写入 + 120Hz 节流与尾帧补偿
+  - `WindowLocator.swift`：直接取 `event.cgEvent?.location` 坐标、`CGWindowList` + `AXWindows` 容差主定位 + `AXUIElementCopyElementAtPosition` 兜底、80ms AX 超时、全屏/可写性过滤
+  - `WindowManipulator.swift`：`.userInteractive` 专用线程零延迟单飞合并（Single-Flight）、防 App Nap 活动声明与目标 App `AXEnhancedUserInterface` 临时关闭
   - `AccessibilityManager.swift`：`AXIsProcessTrusted` 检测、弹窗引导与轮询自动生效
   - `LoginItemManager.swift`：`SMAppService.mainApp` 开机自启
   - `MenuBarView.swift`：SwiftUI 菜单栏设置面板
